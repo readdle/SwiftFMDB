@@ -81,57 +81,64 @@ jobs:
         mkdir -p ~/.ssh && chmod 700 ~/.ssh
         ssh-keygen -F github.com > /dev/null || ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
 
-    # Tests need a concrete simulator. Take the last available iPhone by its id:
-    # simulator names differ between Xcode versions, so matching on a name
-    # pattern such as "iPhone 16" breaks when the runners update Xcode.
-    # A runner can have the iOS runtime installed but no iPhone created for it,
-    # so create one then, named so that the detection finds it on later runs.
-    - name: Detect test destination
+    - name: Stats
+      run: |
+        echo "-- Xcode: $(xcodebuild -version 2> /dev/null | tr -s '\n' ' ')"
+
+    # Xcode's default derived data is keyed by the checkout path, so every branch
+    # built on a runner would share it, resolved package checkouts included, and
+    # a checkout left by another branch can break package resolution. Keep it
+    # and the module cache in the runner temp directory, cleared before each build.
+    - name: Cleanup
+      run: |
+        rm -rf $RUNNER_TEMP/DerivedData
+        rm -rf $RUNNER_TEMP/ModuleCache
+
+    # A new iPhone on the newest iOS runtime for every run; the script first
+    # deletes every ci- simulator, including ones a killed job left behind.
+    - name: Create simulator
       run: |
         set -eo pipefail
-        XCDESTINATION_ID="$(xcodebuild -scheme $XCSCHEME -showdestinations 2>/dev/null \
-          | grep -v 'error:' \
-          | sed -n 's/.*platform:iOS Simulator,.*id:\([^,]*\),.*name:iPhone.*/\1/p' \
-          | tail -n 1)" || true
-        if [[ -z "$XCDESTINATION_ID" ]]; then
-          RUNTIME="$(xcrun simctl list runtimes available \
-            | sed -n 's/^iOS .* - \(com\.apple\.CoreSimulator\.SimRuntime\.iOS-[^ ]*\)$/\1/p' \
-            | tail -n 1)" || true
-          # Device types are listed newest first; take the first one the runtime supports
-          for DEVICE_TYPE in $(xcrun simctl list devicetypes \
-            | sed -n 's/^iPhone .*(\(com\.apple\.CoreSimulator\.SimDeviceType\.iPhone-[^)]*\))$/\1/p'); do
-            if XCDESTINATION_ID="$(xcrun simctl create "iPhone CI" "$DEVICE_TYPE" "$RUNTIME" 2>/dev/null)"; then
-              echo "Created simulator iPhone CI ($DEVICE_TYPE, $RUNTIME)"
-              break
-            fi
-          done
-        fi
-        if [[ -z "$XCDESTINATION_ID" ]]; then
-          echo "::error::No iPhone simulator is available on this runner and none could be created."
-          xcrun simctl list runtimes
-          xcrun simctl list devices available
-          exit 1
-        fi
-        echo "Test destination: $XCDESTINATION_ID"
-        echo "XCDESTINATION_ID=$XCDESTINATION_ID" >> $GITHUB_ENV
+
+        SIM_UDID="$(python3 scripts/ci-simulator.py \
+          --platform iOS \
+          --family iPhone \
+          --name "ci-${{ github.run_id }}-iOS")"
+
+        echo "SIM_UDID=$SIM_UDID" >> $GITHUB_ENV
+        echo "XCDESTINATION=platform=iOS Simulator,id=$SIM_UDID" >> $GITHUB_ENV
 
     - name: Build tests
       run: |
-        set -eo pipefail
+        set -o pipefail
+
+        NSUnbufferedIO=YES \
         xcodebuild build-for-testing \
-          -scheme $XCSCHEME \
-          -destination "id=$XCDESTINATION_ID" \
-          | tee build.log \
-          | xcbeautify --disable-logging
+          -scheme "$XCSCHEME" \
+          -destination "$XCDESTINATION" \
+          -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+          MODULE_CACHE_DIR="$RUNNER_TEMP/ModuleCache" \
+        | tee build.log \
+        | xcbeautify --disable-logging
+
+    - name: Boot simulator
+      run: |
+        set -eo pipefail
+
+        xcrun simctl bootstatus "$SIM_UDID" -b
 
     - name: Run tests
       run: |
-        set -eo pipefail
+        set -o pipefail
+
+        NSUnbufferedIO=YES \
         xcodebuild test-without-building \
-          -scheme $XCSCHEME \
-          -destination "id=$XCDESTINATION_ID" \
-          | tee test.log \
-          | xcbeautify --disable-logging
+          -scheme "$XCSCHEME" \
+          -destination "$XCDESTINATION" \
+          -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+          MODULE_CACHE_DIR="$RUNNER_TEMP/ModuleCache" \
+        | tee test.log \
+        | xcbeautify --disable-logging
 
     - name: Upload logs
       if: ${{ !cancelled() }}
@@ -141,6 +148,11 @@ jobs:
         path: '*.log'
         if-no-files-found: warn
         retention-days: 3
+
+    - name: Delete simulator
+      if: ${{ always() }}
+      continue-on-error: true
+      run: python3 scripts/ci-simulator.py --delete
 
     - name: Stop ssh-agent
       if: ${{ always() }}
