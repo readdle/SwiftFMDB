@@ -1,22 +1,42 @@
-// swift-tools-version:5.4
+// swift-tools-version:6.2
 // The swift-tools-version declares the minimum version of Swift required to build this package.
 
-import Foundation
 import PackageDescription
+
+private extension String {
+    static let icu = "EnableSQLiteICU"
+    static let unicodeSwift = "EnableUnicodeSwiftReplacement"
+}
 
 let package = Package(
     name: "SwiftFMDB",
     products: [
         .library(name: "SwiftFMDB", targets: ["SwiftFMDB"]),
     ],
+    traits: [
+        .default(enabledTraits: [.unicodeSwift]),
+        .trait(name: .icu, description: "Forward SQLite ICU support to the SQLiteEE dependency."),
+        .trait(name: .unicodeSwift, description: "Enable the Swift Unicode upper/lower/like replacement, built on Foundation."),
+    ],
     dependencies: [
         .package(url: "https://github.com/apple/swift-log.git", .upToNextMinor(from: "1.6.2")),
-        .package(name: "SQLiteEE", url: "git@github.com:readdle/swift-sqlite-ee.git", .branch("feature/AB-102203-win-package"))
+        .package(
+            url: "git@github.com:readdle/swift-sqlite-ee.git",
+            branch: "feature/AB-102203-win-package",
+            traits: [
+                .trait(name: .icu, condition: .when(traits: [.icu])),
+            ]
+        ),
     ],
     targets: [
+        .target(name: "FMUnicode",
+                dependencies: [
+                    .product(name: "SQLiteEE", package: "swift-sqlite-ee")
+                ]),
         .target(name: "SwiftFMDB",
                 dependencies: [
-                    "SQLiteEE",
+                    .target(name: "FMUnicode", condition: .when(traits: [.unicodeSwift])),
+                    .product(name: "SQLiteEE", package: "swift-sqlite-ee"),
                     .product(name: "Logging", package: "swift-log")
                 ],
                 cSettings: [
@@ -25,5 +45,6 @@ let package = Package(
                 ]),
         .testTarget(name: "SwiftFMDBTests",
                 dependencies: ["SwiftFMDB"]),
-    ]
+    ],
+    swiftLanguageModes: [.v5]
 )
