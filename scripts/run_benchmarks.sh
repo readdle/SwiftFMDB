@@ -8,6 +8,7 @@
 # Configurations:
 #   builtin  no trait: SQLite's built-in, ASCII-only functions (the baseline)
 #   c        EnableUnicodeCReplacement
+#   native   EnableUnicodeNativeSwiftReplacement
 #   swift    EnableUnicodeSwiftReplacement
 #   icu      EnableSQLiteICU
 #
@@ -54,6 +55,7 @@ for configuration in "$@"; do
     case $configuration in
         builtin) trait_args=(--disable-default-traits) ;;
         c)       trait_args=(--disable-default-traits --traits EnableUnicodeCReplacement) ;;
+        native)  trait_args=(--disable-default-traits --traits EnableUnicodeNativeSwiftReplacement) ;;
         swift)   trait_args=(--disable-default-traits --traits EnableUnicodeSwiftReplacement) ;;
         icu)     trait_args=(--disable-default-traits --traits EnableSQLiteICU) ;;
         *)

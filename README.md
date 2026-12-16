@@ -40,8 +40,8 @@ ASCII-only case functions:
 )
 ```
 
-To use the Swift implementation instead, declare the dependency with only
-`EnableUnicodeSwiftReplacement`. It maps `upper` / `lower` code point by code point
+To use the Foundation-based Swift implementation instead, declare the dependency
+with only `EnableUnicodeSwiftReplacement`. It maps `upper` / `lower` code point by code point
 through Foundation, so it does not apply the SpecialCasing context rules:
 
 ```
@@ -52,8 +52,21 @@ through Foundation, so it does not apply the SpecialCasing context rules:
 )
 ```
 
-`EnableUnicodeSwiftReplacement`, `EnableUnicodeCReplacement` and `EnableSQLiteICU`
-are mutually exclusive production configurations.
+`EnableUnicodeNativeSwiftReplacement` selects a port of the C implementation to
+Swift, with no Foundation. It reads the same generated tables and gives the same
+results, context rules included. The benchmarks below compare the two:
+
+```
+.package(
+    url: "git@github.com:readdle/SwiftFMDB.git",
+    branch: "main",
+    traits: ["EnableUnicodeNativeSwiftReplacement"]
+)
+```
+
+`EnableUnicodeSwiftReplacement`, `EnableUnicodeCReplacement`,
+`EnableUnicodeNativeSwiftReplacement` and `EnableSQLiteICU` are mutually
+exclusive production configurations.
 
 ## Benchmarks
 
@@ -66,8 +79,9 @@ compiler optimizations materially affect the timings:
 swift test -c release -Xswiftc -DSWIFTFMDB_ENABLE_SQLITE_BENCHMARKS -Xswiftc -enable-testing --filter SQLiteBenchmark
 ```
 
-Add `--disable-default-traits --traits EnableUnicodeSwiftReplacement` (or
-`EnableSQLiteICU`) to benchmark the other implementations, or
+Add `--disable-default-traits --traits EnableUnicodeNativeSwiftReplacement` (or
+`EnableUnicodeSwiftReplacement`, or `EnableSQLiteICU`) to benchmark the other
+implementations, or
 `--disable-default-traits` alone for SQLite's built-in, ASCII-only functions.
 `SWIFTFMDB_BENCHMARK_PASSES` sets the number of measured passes per query
 (6 by default).
@@ -76,7 +90,7 @@ Add `--disable-default-traits --traits EnableUnicodeSwiftReplacement` (or
 keeps a log per configuration:
 
 ```
-scripts/run_benchmarks.sh benchmark-results builtin c swift icu
+scripts/run_benchmarks.sh benchmark-results builtin c native swift icu
 scripts/benchmark_report.py benchmark-results "SwiftFMDB Unicode benchmarks" > report.md
 ```
 
@@ -89,17 +103,19 @@ workflow explains why iOS and Android are left out.
 
 ## Unicode tables
 
-Both Unicode implementations use tables generated from the Unicode Character
-Database for one pinned Unicode version, by a single script:
+All three Unicode implementations use tables generated from the Unicode
+Character Database for one pinned Unicode version, by a single script:
 
 - `Sources/FMUnicodeC/fm_unicode_data.h`: case mappings, case folding and the
   properties the SpecialCasing context rules need, for the C implementation.
   Built from `UnicodeData.txt`, `SpecialCasing.txt`, `CaseFolding.txt`,
   `DerivedCoreProperties.txt` and `PropList.txt`.
+- `Sources/FMUnicodeNative/UnicodeCaseData.swift`: the same tables in Swift,
+  for the native Swift implementation.
 - `Sources/FMUnicode/UnicodeFoldTable.swift`: the simple case folding the
-  Swift LIKE matcher uses. Built from `CaseFolding.txt`.
+  Foundation-based Swift LIKE matcher uses. Built from `CaseFolding.txt`.
 
-Both use the simple (1:1) folding from `CaseFolding.txt` (status C + S),
+All three use the simple (1:1) folding from `CaseFolding.txt` (status C + S),
 which is what ICU's `u_foldCase()` does with default flags, so LIKE matches
 SQLite's ICU extension.
 

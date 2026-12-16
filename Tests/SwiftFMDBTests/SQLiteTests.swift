@@ -140,7 +140,7 @@ class SQLiteTests: SCDBTempDBTests {
     }
 
     func testUnicodeCaseFunctionsInExpressionIndex() {
-        #if EnableUnicodeSwiftReplacement || EnableUnicodeCReplacement
+        #if EnableUnicodeSwiftReplacement || EnableUnicodeCReplacement || EnableUnicodeNativeSwiftReplacement
         XCTAssertTrue(db.executeUpdate(cached: false, "CREATE TABLE indexed_contacts (first_name TEXT);"))
         XCTAssertTrue(db.executeUpdate(cached: false, "INSERT INTO indexed_contacts (first_name) VALUES ('çoğunlukla'), ('ÇOĞUNLUKLA'), ('different');"))
         XCTAssertTrue(db.executeUpdate(cached: false, "CREATE INDEX idx_indexed_contacts_upper_name ON indexed_contacts(UPPER(first_name));"))
@@ -182,9 +182,9 @@ class SQLiteTests: SCDBTempDBTests {
     }
 
     func testUnicodeCaseFunctionsOnLongText() {
-        // Results past the C replacement's 256-byte stack buffer: one that
-        // outgrows it while mapping, as ΐ uppercases to three code points, and
-        // one too long for it from the start.
+        // Results past the 256-byte stack buffer of the C and native Swift
+        // replacements: one that outgrows it while mapping, as ΐ uppercases to
+        // three code points, and one too long for it from the start.
         #if !EnableUnicodeSwiftReplacement
         let utf16DB = makeUTF16Database()
         defer {
@@ -248,7 +248,7 @@ class SQLiteTests: SCDBTempDBTests {
     func testUnicodeLikeLongPatterns() {
         // SQLite ICU's LIKE recurses per '%' and overflows the stack here; the
         // replacements backtrack iteratively instead.
-        #if EnableUnicodeSwiftReplacement || EnableUnicodeCReplacement
+        #if EnableUnicodeSwiftReplacement || EnableUnicodeCReplacement || EnableUnicodeNativeSwiftReplacement
         let groups = 25_000 // 50,000 bytes: the default LIKE pattern length limit
         let deepPattern = String(repeating: "%a", count: groups)
         XCTAssertEqual(db.bool(forQuery: "SELECT ? LIKE ?", cached: false, String(repeating: "a", count: groups), deepPattern), true)

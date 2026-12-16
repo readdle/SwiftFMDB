@@ -12,7 +12,13 @@ import re
 import sys
 from pathlib import Path
 
-CONFIGURATIONS = {"builtin": "SQLite built-in", "c": "C (default)", "swift": "Swift", "icu": "ICU"}
+CONFIGURATIONS = {
+    "builtin": "SQLite built-in",
+    "c": "C (default)",
+    "native": "Native Swift",
+    "swift": "Foundation Swift",
+    "icu": "ICU",
+}
 
 # Matches the summary lines of Tests/SwiftFMDBTests/SQLiteBenchmark.swift, for example:
 # Unicode case performance summary [SwiftFMDB C replacement] [UTF-16 database]

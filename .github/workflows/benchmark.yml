@@ -1,8 +1,8 @@
 name: Benchmark
 
 # Runs the Unicode benchmarks (Tests/SwiftFMDBTests/SQLiteBenchmark.swift)
-# once per configuration: SQLite's built-in functions, the C and Swift
-# replacements, and ICU.
+# once per configuration: SQLite's built-in functions, the C replacement, the
+# native and Foundation-based Swift replacements, and ICU.
 # scripts/run_benchmarks.sh runs all configurations of a platform one after
 # another in one job, so they share a machine and their timings are comparable.
 # Each platform job then writes a Markdown report of its own: in its section of
@@ -55,7 +55,7 @@ jobs:
         ssh-keygen -F github.com > /dev/null || ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
 
     - name: Run benchmarks
-      run: bash scripts/run_benchmarks.sh benchmark-results builtin c swift icu
+      run: bash scripts/run_benchmarks.sh benchmark-results builtin c native swift icu
 
     # Also after a failed configuration: the report shows what was measured.
     - name: Build report
@@ -106,7 +106,7 @@ jobs:
         ssh-keygen -F github.com > /dev/null || ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
 
     - name: Run benchmarks
-      run: bash scripts/run_benchmarks.sh benchmark-results builtin c swift icu
+      run: bash scripts/run_benchmarks.sh benchmark-results builtin c native swift icu
 
     # Also after a failed configuration: the report shows what was measured.
     - name: Build report
