@@ -57,8 +57,11 @@ extension UTF16CaseEncoding: SQLiteTextEncoding {
 
 @inline(__always)
 private func caseFunction<Encoding: SQLiteTextEncoding, Direction: CaseDirection>(
-    _ context: OpaquePointer?, _ argc: Int32, _ argv: UnsafeMutablePointer<OpaquePointer?>?,
-    _: Encoding.Type, _: Direction.Type
+    _ context: OpaquePointer?,
+    _ argc: Int32,
+    _ argv: UnsafeMutablePointer<OpaquePointer?>?,
+    _: Encoding.Type,
+    _: Direction.Type
 ) {
     // NULL in, NULL out; also how SQLite reports running out of memory converting the value.
     guard let argv = argv, let input = Encoding.text(argv[0]) else {
@@ -82,8 +85,12 @@ private func caseFunction<Encoding: SQLiteTextEncoding, Direction: CaseDirection
         var output = CaseOutput(storage: storage,
                                 reallocate: { pointer, size in sqlite3_realloc64(pointer, sqlite3_uint64(size)) },
                                 release: { pointer in sqlite3_free(pointer) })
-        guard UnicodeCaseMapping.map(input, byteCount: byteCount, language: language, into: &output,
-                                     Encoding.self, Direction.self) else {
+        guard UnicodeCaseMapping.map(input,
+                                     byteCount: byteCount,
+                                     language: language,
+                                     into: &output,
+                                     Encoding.self,
+                                     Direction.self) else {
             sqlite3_result_error_nomem(context) // dropping `output` frees what it allocated
             return
         }

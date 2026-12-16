@@ -21,10 +21,13 @@ protocol CaseEncoding {
     /// Maps the text at `position` if no SpecialCasing rule can apply to it and its mapping
     /// fits the encoding's fast path, moving both pointers past what it mapped; otherwise
     /// returns false and moves nothing. At least 8 bytes of output are free.
-    static func mapSimply<Direction: CaseDirection>(_ position: inout UnsafeRawPointer, end: UnsafeRawPointer,
+    static func mapSimply<Direction: CaseDirection>(_ position: inout UnsafeRawPointer,
+                                                    end: UnsafeRawPointer,
                                                     to output: inout UnsafeMutableRawPointer,
-                                                    language: CaseLanguage, context: inout CaseContext,
-                                                    tables: CaseTables, _: Direction.Type) -> Bool
+                                                    language: CaseLanguage,
+                                                    context: inout CaseContext,
+                                                    tables: CaseTables,
+                                                    _: Direction.Type) -> Bool
 }
 
 enum UTF8CaseEncoding: CaseEncoding {
@@ -87,10 +90,13 @@ enum UTF8CaseEncoding: CaseEncoding {
     }
 
     @inline(__always)
-    static func mapSimply<Direction: CaseDirection>(_ position: inout UnsafeRawPointer, end: UnsafeRawPointer,
+    static func mapSimply<Direction: CaseDirection>(_ position: inout UnsafeRawPointer,
+                                                    end: UnsafeRawPointer,
                                                     to output: inout UnsafeMutableRawPointer,
-                                                    language: CaseLanguage, context: inout CaseContext,
-                                                    tables: CaseTables, _: Direction.Type) -> Bool {
+                                                    language: CaseLanguage,
+                                                    context: inout CaseContext,
+                                                    tables: CaseTables,
+                                                    _: Direction.Type) -> Bool {
         let lead = position.load(as: UInt8.self)
         let available = end - position
 
@@ -206,10 +212,13 @@ enum UTF16CaseEncoding: CaseEncoding {
     }
 
     @inline(__always)
-    static func mapSimply<Direction: CaseDirection>(_ position: inout UnsafeRawPointer, end: UnsafeRawPointer,
+    static func mapSimply<Direction: CaseDirection>(_ position: inout UnsafeRawPointer,
+                                                    end: UnsafeRawPointer,
                                                     to output: inout UnsafeMutableRawPointer,
-                                                    language: CaseLanguage, context: inout CaseContext,
-                                                    tables: CaseTables, _: Direction.Type) -> Bool {
+                                                    language: CaseLanguage,
+                                                    context: inout CaseContext,
+                                                    tables: CaseTables,
+                                                    _: Direction.Type) -> Bool {
         if end - position >= 8 {
             let word = position.loadUnaligned(as: UInt64.self)
             let lanes: UInt64 = 0x0001_0001_0001_0001

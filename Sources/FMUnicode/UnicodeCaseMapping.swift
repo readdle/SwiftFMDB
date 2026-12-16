@@ -150,8 +150,12 @@ enum UnicodeCaseMapping {
     /// Full case mapping of `byteCount` bytes of text at `input` into `output`, appending.
     /// UTF-16 input is cut to whole units. Returns false if the output could not grow.
     static func map<Encoding: CaseEncoding, Direction: CaseDirection>(
-        _ input: UnsafeRawPointer, byteCount: Int, language: CaseLanguage, into output: inout CaseOutput,
-        _: Encoding.Type, _: Direction.Type
+        _ input: UnsafeRawPointer,
+        byteCount: Int,
+        language: CaseLanguage,
+        into output: inout CaseOutput,
+        _: Encoding.Type,
+        _: Direction.Type
     ) -> Bool {
         let tables = CaseTables.shared
         var position = input
@@ -174,12 +178,23 @@ enum UnicodeCaseMapping {
                 cursor = output.base + output.count
                 limit = output.base + (output.capacity - maxExpansion)
             }
-            if Encoding.mapSimply(&position, end: end, to: &cursor, language: language, context: &context,
-                                  tables: tables, Direction.self) {
+            if Encoding.mapSimply(&position,
+                                  end: end,
+                                  to: &cursor,
+                                  language: language,
+                                  context: &context,
+                                  tables: tables,
+                                  Direction.self) {
                 continue
             }
-            mapInGeneral(&position, end: end, to: &cursor, language: language, context: &context,
-                         tables: tables, Encoding.self, Direction.self)
+            mapInGeneral(&position,
+                         end: end,
+                         to: &cursor,
+                         language: language,
+                         context: &context,
+                         tables: tables,
+                         Encoding.self,
+                         Direction.self)
         }
         output.count = cursor - output.base
         return true
@@ -188,9 +203,14 @@ enum UnicodeCaseMapping {
     /// Maps one code point through its SpecialCasing rules, or its simple mapping when none applies.
     @inline(never)
     private static func mapInGeneral<Encoding: CaseEncoding, Direction: CaseDirection>(
-        _ position: inout UnsafeRawPointer, end: UnsafeRawPointer, to output: inout UnsafeMutableRawPointer,
-        language: CaseLanguage, context: inout CaseContext, tables: CaseTables,
-        _: Encoding.Type, _: Direction.Type
+        _ position: inout UnsafeRawPointer,
+        end: UnsafeRawPointer,
+        to output: inout UnsafeMutableRawPointer,
+        language: CaseLanguage,
+        context: inout CaseContext,
+        tables: CaseTables,
+        _: Encoding.Type,
+        _: Direction.Type
     ) {
         let c = Encoding.decode(&position, end: end)
         let record = tables.record(c)
@@ -227,8 +247,12 @@ enum UnicodeCaseMapping {
     /// Context conditions (Unicode 17, section 3.13, table 3-17), evaluated the way ICU does:
     /// looking back through `context`, looking ahead by reading the rest of the input.
     private static func conditionHolds<Encoding: CaseEncoding>(
-        _ condition: UInt8, context: CaseContext, rest: UnsafeRawPointer, end: UnsafeRawPointer,
-        tables: CaseTables, _: Encoding.Type
+        _ condition: UInt8,
+        context: CaseContext,
+        rest: UnsafeRawPointer,
+        end: UnsafeRawPointer,
+        tables: CaseTables,
+        _: Encoding.Type
     ) -> Bool {
         switch condition {
         case 0:
@@ -258,7 +282,10 @@ enum UnicodeCaseMapping {
 
     /// Followed by U+0307 with no combining class 0 or 230 in between.
     private static func followedByDotAbove<Encoding: CaseEncoding>(
-        _ rest: UnsafeRawPointer, end: UnsafeRawPointer, tables: CaseTables, _: Encoding.Type
+        _ rest: UnsafeRawPointer,
+        end: UnsafeRawPointer,
+        tables: CaseTables,
+        _: Encoding.Type
     ) -> Bool {
         return lookAhead(rest, end: end, tables: tables, Encoding.self) { c, flags in
             c == 0x0307 ? true : flags & (CaseFlags.ccc0 | CaseFlags.cccAbove | CaseFlags.softDotted) != 0 ? false : nil
@@ -268,7 +295,10 @@ enum UnicodeCaseMapping {
     /// The first answer `decide` gives for the code points from `rest` on; false if it gives none.
     @inline(__always)
     private static func lookAhead<Encoding: CaseEncoding>(
-        _ rest: UnsafeRawPointer, end: UnsafeRawPointer, tables: CaseTables, _: Encoding.Type,
+        _ rest: UnsafeRawPointer,
+        end: UnsafeRawPointer,
+        tables: CaseTables,
+        _: Encoding.Type,
         _ decide: (UInt32, UInt32) -> Bool?
     ) -> Bool {
         var position = rest
