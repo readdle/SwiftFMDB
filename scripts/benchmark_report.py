@@ -12,10 +12,10 @@ import re
 import sys
 from pathlib import Path
 
-CONFIGURATIONS = {"builtin": "SQLite built-in", "swift": "Swift (default)", "icu": "ICU"}
+CONFIGURATIONS = {"builtin": "SQLite built-in", "c": "C (default)", "swift": "Swift", "icu": "ICU"}
 
 # Matches the summary lines of Tests/SwiftFMDBTests/SQLiteBenchmark.swift, for example:
-# Unicode case performance summary [SwiftFMDB Swift replacement] [UTF-16 database]
+# Unicode case performance summary [SwiftFMDB C replacement] [UTF-16 database]
 #   [UPPER/LOWER one-argument]: rows=500000, functionCalls=1000000, passes=6,
 #   minSeconds=0.1, medianSeconds=0.1, averageSeconds=0.1, maxSeconds=0.1
 SUMMARY = re.compile(r"performance summary \[[^\]]*\] (.*?): .*passes=(\d+), .*medianSeconds=([\d.]+)")

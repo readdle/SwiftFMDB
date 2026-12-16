@@ -5,17 +5,18 @@ SwiftFMDB is pure swift version of FMDB.
 ## Unicode configuration
 
 SwiftFMDB uses Swift Package traits for Unicode behavior. The default
-`EnableUnicodeSwiftReplacement` trait enables SwiftFMDB's Swift Unicode `upper` /
+`EnableUnicodeCReplacement` trait enables SwiftFMDB's pure C Unicode `upper` /
 `lower` / `like` replacement:
 
 ```
 .package(url: "git@github.com:readdle/SwiftFMDB.git", branch: "main")
 ```
 
-It maps `upper` / `lower` code point by code point through Foundation, so it
-does not apply the SpecialCasing context rules (Final_Sigma, and the Turkish,
-Azeri and Lithuanian rules that depend on the surrounding text). `like` folds
-case with a table generated from the Unicode Character Database (see below).
+It works from C tables generated out of the Unicode Character Database (see
+below) and follows SQLite's ICU extension, including the SpecialCasing
+context rules ICU applies (Final_Sigma, and the Turkish, Azeri and Lithuanian
+tailorings). ICU's Greek uppercasing for the `el` locale is not implemented;
+`el` maps like the root locale.
 
 To use SQLite ICU instead, declare the dependency with only `EnableSQLiteICU`.
 
@@ -39,8 +40,20 @@ ASCII-only case functions:
 )
 ```
 
-`EnableUnicodeSwiftReplacement` and `EnableSQLiteICU` are mutually exclusive
-production configurations.
+To use the Swift implementation instead, declare the dependency with only
+`EnableUnicodeSwiftReplacement`. It maps `upper` / `lower` code point by code point
+through Foundation, so it does not apply the SpecialCasing context rules:
+
+```
+.package(
+    url: "git@github.com:readdle/SwiftFMDB.git",
+    branch: "main",
+    traits: ["EnableUnicodeSwiftReplacement"]
+)
+```
+
+`EnableUnicodeSwiftReplacement`, `EnableUnicodeCReplacement` and `EnableSQLiteICU`
+are mutually exclusive production configurations.
 
 ## Benchmarks
 
@@ -53,7 +66,8 @@ compiler optimizations materially affect the timings:
 swift test -c release -Xswiftc -DSWIFTFMDB_ENABLE_SQLITE_BENCHMARKS -Xswiftc -enable-testing --filter SQLiteBenchmark
 ```
 
-Add `--disable-default-traits --traits EnableSQLiteICU` to benchmark ICU, or
+Add `--disable-default-traits --traits EnableUnicodeSwiftReplacement` (or
+`EnableSQLiteICU`) to benchmark the other implementations, or
 `--disable-default-traits` alone for SQLite's built-in, ASCII-only functions.
 `SWIFTFMDB_BENCHMARK_PASSES` sets the number of measured passes per query
 (6 by default).
@@ -62,7 +76,7 @@ Add `--disable-default-traits --traits EnableSQLiteICU` to benchmark ICU, or
 keeps a log per configuration:
 
 ```
-scripts/run_benchmarks.sh benchmark-results builtin swift icu
+scripts/run_benchmarks.sh benchmark-results builtin c swift icu
 scripts/benchmark_report.py benchmark-results "SwiftFMDB Unicode benchmarks" > report.md
 ```
 
@@ -73,11 +87,19 @@ artifacts. Compare timings within one platform only: each platform runs on
 different hardware. Windows is a stub until there is a compatible runner; the
 workflow explains why iOS and Android are left out.
 
-## Unicode table
+## Unicode tables
 
-`Sources/FMUnicode/UnicodeFoldTable.swift`, the case folding the Swift LIKE
-matcher uses, is generated from `CaseFolding.txt` of the Unicode Character
-Database for one pinned Unicode version. It uses the simple (1:1) folding from `CaseFolding.txt` (status C + S),
+Both Unicode implementations use tables generated from the Unicode Character
+Database for one pinned Unicode version, by a single script:
+
+- `Sources/FMUnicodeC/fm_unicode_data.h`: case mappings, case folding and the
+  properties the SpecialCasing context rules need, for the C implementation.
+  Built from `UnicodeData.txt`, `SpecialCasing.txt`, `CaseFolding.txt`,
+  `DerivedCoreProperties.txt` and `PropList.txt`.
+- `Sources/FMUnicode/UnicodeFoldTable.swift`: the simple case folding the
+  Swift LIKE matcher uses. Built from `CaseFolding.txt`.
+
+Both use the simple (1:1) folding from `CaseFolding.txt` (status C + S),
 which is what ICU's `u_foldCase()` does with default flags, so LIKE matches
 SQLite's ICU extension.
 
@@ -88,5 +110,6 @@ python scripts/generate_unicode_tables.py --ucd-dir path/to/ucd    # offline
 python scripts/generate_unicode_tables.py --check                  # CI: fail if out of date
 ```
 
-The generated file carries no timestamp, so `--check` compares it byte for
-byte.
+The generated files carry no timestamps, so `--check` compares them byte for
+byte. The generator stops with an error if a new Unicode version adds a
+SpecialCasing language or condition the C code does not evaluate yet.

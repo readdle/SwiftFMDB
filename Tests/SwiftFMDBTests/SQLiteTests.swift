@@ -140,7 +140,7 @@ class SQLiteTests: SCDBTempDBTests {
     }
 
     func testUnicodeCaseFunctionsInExpressionIndex() {
-        #if EnableUnicodeSwiftReplacement
+        #if EnableUnicodeSwiftReplacement || EnableUnicodeCReplacement
         XCTAssertTrue(db.executeUpdate(cached: false, "CREATE TABLE indexed_contacts (first_name TEXT);"))
         XCTAssertTrue(db.executeUpdate(cached: false, "INSERT INTO indexed_contacts (first_name) VALUES ('çoğunlukla'), ('ÇOĞUNLUKLA'), ('different');"))
         XCTAssertTrue(db.executeUpdate(cached: false, "CREATE INDEX idx_indexed_contacts_upper_name ON indexed_contacts(UPPER(first_name));"))
@@ -181,6 +181,24 @@ class SQLiteTests: SCDBTempDBTests {
         #endif
     }
 
+    func testUnicodeCaseFunctionsOnLongText() {
+        // Results past the C replacement's 256-byte stack buffer: one that
+        // outgrows it while mapping, as ΐ uppercases to three code points, and
+        // one too long for it from the start.
+        #if !EnableUnicodeSwiftReplacement
+        let utf16DB = makeUTF16Database()
+        defer {
+            XCTAssertTrue(utf16DB.close())
+        }
+        for database in [db!, utf16DB] {
+            XCTAssertEqual(stringValue(in: database, for: "SELECT UPPER(replace(hex(zeroblob(50)), '0', 'ΐ'))"),
+                           String(repeating: "\u{0399}\u{0308}\u{0301}", count: 100))
+            XCTAssertEqual(stringValue(in: database, for: "SELECT LOWER(replace(hex(zeroblob(500)), '0', 'Ab'))"),
+                           String(repeating: "ab", count: 1000))
+        }
+        #endif
+    }
+
     func testUnicodeLikeFunction() {
         XCTAssertEqual(db.bool(forQuery: "SELECT 'ÇOĞUNLUKLA' LIKE 'çoğun%'", cached: false), true)
         XCTAssertEqual(db.bool(forQuery: "SELECT 'ÇOĞUNLUKLA' LIKE 'çoğun_____'", cached: false), true)
@@ -195,7 +213,7 @@ class SQLiteTests: SCDBTempDBTests {
 
     func testUnicodeLikeBacktracking() {
         // Expected values come from SQLite ICU's recursive icuLikeCompare, which
-        // the Swift replacement used to mirror line by line, including its quirks.
+        // the replacements used to mirror line by line, including its quirks.
         let cases: [(value: String, pattern: String, escape: String?, matches: Bool)] = [
             ("abxbyd", "%b_d", nil, true),
             ("aXbXc", "a%b%c", nil, true),
@@ -229,8 +247,8 @@ class SQLiteTests: SCDBTempDBTests {
 
     func testUnicodeLikeLongPatterns() {
         // SQLite ICU's LIKE recurses per '%' and overflows the stack here; the
-        // Swift replacement backtracks iteratively instead.
-        #if EnableUnicodeSwiftReplacement
+        // replacements backtrack iteratively instead.
+        #if EnableUnicodeSwiftReplacement || EnableUnicodeCReplacement
         let groups = 25_000 // 50,000 bytes: the default LIKE pattern length limit
         let deepPattern = String(repeating: "%a", count: groups)
         XCTAssertEqual(db.bool(forQuery: "SELECT ? LIKE ?", cached: false, String(repeating: "a", count: groups), deepPattern), true)

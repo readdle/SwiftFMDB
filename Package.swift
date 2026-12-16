@@ -6,6 +6,7 @@ import PackageDescription
 private extension String {
     static let icu = "EnableSQLiteICU"
     static let unicodeSwift = "EnableUnicodeSwiftReplacement"
+    static let unicodeC = "EnableUnicodeCReplacement"
 }
 
 let package = Package(
@@ -14,9 +15,10 @@ let package = Package(
         .library(name: "SwiftFMDB", targets: ["SwiftFMDB"]),
     ],
     traits: [
-        .default(enabledTraits: [.unicodeSwift]),
+        .default(enabledTraits: [.unicodeC]),
         .trait(name: .icu, description: "Forward SQLite ICU support to the SQLiteEE dependency."),
         .trait(name: .unicodeSwift, description: "Enable the Swift Unicode upper/lower/like replacement, built on Foundation."),
+        .trait(name: .unicodeC, description: "Enable the pure C Unicode upper/lower/like replacement generated from the Unicode Character Database."),
     ],
     dependencies: [
         .package(url: "https://github.com/apple/swift-log.git", .upToNextMinor(from: "1.6.2")),
@@ -33,9 +35,14 @@ let package = Package(
                 dependencies: [
                     .product(name: "SQLiteEE", package: "swift-sqlite-ee")
                 ]),
+        .target(name: "FMUnicodeC",
+                dependencies: [
+                    .product(name: "SQLiteEE", package: "swift-sqlite-ee")
+                ]),
         .target(name: "SwiftFMDB",
                 dependencies: [
                     .target(name: "FMUnicode", condition: .when(traits: [.unicodeSwift])),
+                    .target(name: "FMUnicodeC", condition: .when(traits: [.unicodeC])),
                     .product(name: "SQLiteEE", package: "swift-sqlite-ee"),
                     .product(name: "Logging", package: "swift-log")
                 ],

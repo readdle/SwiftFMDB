@@ -111,7 +111,7 @@ private func simpleFold(_ codepoint: UInt32, _ foldTable: UnsafeBufferPointer<Un
 /// where it has already been tried. Results are identical to
 /// `icuLikeCompare`, including its quirks: the '%'/'_' run after a '%' is
 /// scanned without escape handling, and a '%' never tries to match the empty
-/// rest of the string.
+/// rest of the string. Mirrors `fm_like_compare` in FMUnicodeC.
 private func unicodeLikeCompare(_ pattern: UnsafePointer<UInt8>,
                                 _ string: UnsafePointer<UInt8>,
                                 _ uEsc: UInt32,
