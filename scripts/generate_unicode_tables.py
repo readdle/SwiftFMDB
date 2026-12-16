@@ -253,10 +253,62 @@ def build_case_data(ucd: UCD) -> CaseData:
     return CaseData(records, stage1, blocks, specials)
 
 
+RUN_MARKER = 0xFF
+
+
+def encode_runs(values: list[int]) -> list[int]:
+    """Run-length encoding, as CaseTables.expandRuns() in UnicodeCaseTables.swift reads it:
+    RUN_MARKER, count, value stands for `count` copies of `value`; any other byte stands for
+    itself. Runs shorter than 3 stay plain, unless the value is RUN_MARKER itself."""
+    runs = []
+    start = 0
+    while start < len(values):
+        end = start
+        while end < len(values) and values[end] == values[start] and end - start < 255:
+            end += 1
+        if end - start >= 3 or values[start] == RUN_MARKER:
+            runs += [RUN_MARKER, end - start, values[start]]
+        else:
+            runs += values[start:end]
+        start = end
+    return runs
+
+
+def decode_runs(runs: list[int]) -> list[int]:
+    values = []
+    index = 0
+    while index < len(runs):
+        if runs[index] == RUN_MARKER:
+            values += [runs[index + 2]] * runs[index + 1]
+            index += 3
+        else:
+            values.append(runs[index])
+            index += 1
+    return values
+
+
+def checksum(values: list[int]) -> int:
+    """64-bit FNV-1a of the bytes, as CaseTables.checksum() in UnicodeCaseTables.swift computes
+    it, so Swift can check its expansion against the tables generated here."""
+    hash = 0xCBF29CE484222325
+    for value in values:
+        hash = ((hash ^ value) * 0x100000001B3) & 0xFFFFFFFFFFFFFFFF
+    return hash
+
+
 def build_swift_tables(ucd: UCD, version: str, data: CaseData) -> str:
     """UnicodeCaseData.swift: the records, the two-stage table and the SpecialCasing rules."""
     if len(data.records) > 0x100 or len(data.blocks) > 0x100:
         raise SystemExit("case tables outgrew UInt8 indices; widen stage1/stage2 in build_swift_tables")
+
+    # The two index tables are mostly runs of the same value: run-length encoded, they take
+    # about 5 KB instead of 30 KB, and CaseTables expands them once, at first use.
+    stage1 = list(data.stage1)
+    stage2 = [index for block in data.blocks for index in block]
+    stage1_runs = encode_runs(stage1)
+    stage2_runs = encode_runs(stage2)
+    if decode_runs(stage1_runs) != stage1 or decode_runs(stage2_runs) != stage2:
+        raise SystemExit("run-length encoding does not round-trip")
 
     mappings = []
     rules = []
@@ -374,18 +426,21 @@ def build_swift_tables(ucd: UCD, version: str, data: CaseData) -> str:
     out += [
         "    ]",
         "",
-        f"    /// {len(data.stage1)} entries: code point >> blockShift -> block.",
-        "    static let stage1: [UInt8] = [",
+        "    /// Code point >> blockShift -> block, run-length encoded (CaseTables.expandRuns()).",
+        f"    static let stage1Count = {len(stage1)}",
+        f"    static let stage1Checksum: UInt64 = 0x{checksum(stage1):016X}",
+        "    static let stage1Runs: [UInt8] = [",
     ]
-    out += numbers(data.stage1)
+    out += numbers(stage1_runs, width=2)
     out += [
         "    ]",
         "",
-        f"    /// {len(data.blocks)} distinct blocks of {BLOCK_SIZE} record indices.",
-        "    static let stage2: [UInt8] = [",
+        f"    /// {len(data.blocks)} distinct blocks of {BLOCK_SIZE} record indices, run-length encoded.",
+        f"    static let stage2Count = {len(stage2)}",
+        f"    static let stage2Checksum: UInt64 = 0x{checksum(stage2):016X}",
+        "    static let stage2Runs: [UInt8] = [",
     ]
-    for block in data.blocks:
-        out += numbers(list(block))
+    out += numbers(stage2_runs, width=2)
     out += [
         "    ]",
         "",

@@ -88,6 +88,11 @@ Unicode Character Database for one pinned Unicode version: `UnicodeData.txt`,
 `SpecialCasing.txt`, `CaseFolding.txt`, `DerivedCoreProperties.txt` and
 `PropList.txt`.
 
+The two-stage index into those records is mostly long runs of the same value,
+so the generator stores it run-length encoded and checks that it decodes back
+exactly; it is expanded once, at first use. The tables take about 12 KB in the
+binary instead of 37 KB.
+
 LIKE uses the simple (1:1) folding from `CaseFolding.txt` (status C + S),
 which is what ICU's `u_foldCase()` does with default flags, so LIKE matches
 SQLite's ICU extension.
