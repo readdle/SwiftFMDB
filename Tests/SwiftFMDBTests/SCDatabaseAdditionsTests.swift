@@ -89,15 +89,4 @@ class SCDatabaseAdditionsTests: SCDBTempDBTests {
         db.setApplicationID(id)
         XCTAssertEqual(id, db.applicationID())
     }
-
-    public static var allTests = [
-        ("testFunkyTableNames", testFunkyTableNames),
-        ("testBoolForQuery", testBoolForQuery),
-        ("testIntForQuery", testIntForQuery),
-        ("testDateForQuery", testDateForQuery),
-        ("testTableExists", testTableExists),
-        ("testColumnExists", testColumnExists),
-        ("testUserVersion", testUserVersion),
-        ("testApplicationID", testApplicationID)
-    ]
 }

@@ -264,9 +264,6 @@ jobs:
     defaults:
       run:
         shell: bash -l {0}
-    # Spark manifests switch to their Linux dependency set on BUILD_LINUX and -DTARGET_LINUX
-    env:
-      BUILD_LINUX: 1
 
     steps:
     - uses: actions/checkout@v4
@@ -284,12 +281,12 @@ jobs:
         ssh-keygen -F github.com > /dev/null || ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
 
     - name: Build tests
-      run: swift build --build-tests -Xmanifest -DTARGET_LINUX
+      run: swift build --build-tests
 
     - name: Run tests
       run: |
         set -eo pipefail
-        swift test --skip-build -Xmanifest -DTARGET_LINUX \
+        swift test --skip-build \
           | tee test.log
 
     - name: Upload logs

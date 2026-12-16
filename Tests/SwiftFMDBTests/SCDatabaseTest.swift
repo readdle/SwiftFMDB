@@ -798,45 +798,4 @@ public class SCDatabaseTest: SCDBTempDBTests {
         success = db.executeStatements(sql)
         XCTAssertTrue(success, "bulk drop")
     }
-
-    public static var allTests = [
-        ("testFailOnInvalidKey", testFailOnInvalidKey),
-        ("testFailOnUnopenedDatabase", testFailOnUnopenedDatabase),
-        ("testFailOnBadStatement", testFailOnBadStatement),
-        ("testFailOnBadStatementWithError", testFailOnBadStatementWithError),
-        ("testRekey", testRekey),
-        ("testDecrypt", testDecrypt),
-        ("testPragmaJournalMode", testPragmaJournalMode),
-        ("testPragmaPageSize", testPragmaPageSize),
-        ("testVacuum", testVacuum),
-        ("testSelectULL", testSelectULL),
-        ("testSelectByColumnName", testSelectByColumnName),
-        ("testSelectWithIndexedAndKeyedSubscript", testSelectWithIndexedAndKeyedSubscript),
-        ("testBusyRetryTimeout", testBusyRetryTimeout),
-        ("testCaseSensitiveResultDictionary", testCaseSensitiveResultDictionary),
-        ("testBoolInsert", testBoolInsert),
-        ("testNamedParametersCount", testNamedParametersCount),
-        ("testBlobs", testBlobs),
-        ("testNullValues", testNullValues),
-        ("testNestedResultSets", testNestedResultSets),
-        ("testNSNullInsertion", testNSNullInsertion),
-        ("testNullDates", testNullDates),
-        ("testArgumentsInArray", testArgumentsInArray),
-        ("testLotsOfNULLs", testLotsOfNULLs),
-        ("testUTF8Strings", testUTF8Strings),
-        ("testArgumentsInArray", testArgumentsInArray),
-        ("testColumnNamesContainingPeriods", testColumnNamesContainingPeriods),
-        ("testUpdateWithErrorAndBindings", testUpdateWithErrorAndBindings),
-        ("testSelectWithEmptyArgumentsArray", testSelectWithEmptyArgumentsArray),
-        ("testDatabaseAttach", testDatabaseAttach),
-        ("testNamedParameters", testNamedParameters),
-        ("testPragmaDatabaseList", testDateFormat),
-        ("testCachedStatementsInUse", testCachedStatementsInUse),
-        ("testStatementCachingWorks", testStatementCachingWorks),
-        ("testDateFormat", testDateFormat),
-        ("testColumnNameMap", testColumnNameMap),
-        ("testCustomFunction", testCustomFunction),
-        ("testExecuteStatements", testExecuteStatements)
-    ]
-
 }
