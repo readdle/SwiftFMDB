@@ -49,6 +49,8 @@ enum CaseLanguage: UInt8 {
     case lt = 1
     case tr = 2
     case az = 3
+    /// Tailored in ICU's code, not in SpecialCasing.txt: see UnicodeCaseMapping.swift.
+    case hy = 4
 }
 
 /// SpecialCasing.txt conditions; 0 means none.

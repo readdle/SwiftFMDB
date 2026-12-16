@@ -98,10 +98,52 @@ enum UnicodeLikeMatching {
         }
     }
 
+    /// The ESCAPE character, read the way icuLikeFunc() reads it with ICU's U8_NEXT: strict
+    /// UTF-8 (Unicode table 3-7). An ill-formed sequence gives U_SENTINEL, which no pattern
+    /// character can equal as ICU compares them, and `length` stops after its longest valid
+    /// start, so an escape of more than one character is detected as ICU does. Like U8_NEXT it
+    /// reads the first byte even of an empty escape, which is then SQLite's NUL terminator: a
+    /// one-byte character in no bytes, so the empty escape is an error too.
+    static func escapeCharacter(_ text: UnsafePointer<UInt8>, byteCount: Int) -> (character: UInt32, length: Int) {
+        let sentinel: UInt32 = 0xFFFF_FFFF // U_SENTINEL, -1, as icuLikeCompare() compares it
+        let lead = text[0]
+        if lead < 0x80 {
+            return (UInt32(lead), 1)
+        }
+        // Trail bytes after the lead, and the range the first of them must be in.
+        let trails: Int
+        var first: ClosedRange<UInt8> = 0x80...0xBF
+        var c: UInt32
+        switch lead {
+        case 0xC2...0xDF:
+            trails = 1
+            c = UInt32(lead & 0x1F)
+        case 0xE0...0xEF:
+            trails = 2
+            c = UInt32(lead & 0x0F)
+            first = lead == 0xE0 ? 0xA0...0xBF : lead == 0xED ? 0x80...0x9F : 0x80...0xBF
+        case 0xF0...0xF4:
+            trails = 3
+            c = UInt32(lead & 0x07)
+            first = lead == 0xF0 ? 0x90...0xBF : lead == 0xF4 ? 0x80...0x8F : 0x80...0xBF
+        default:
+            return (sentinel, 1)
+        }
+        var length = 1
+        for trail in 0..<trails {
+            guard length < byteCount, (trail == 0 ? first : 0x80...0xBF).contains(text[length]) else {
+                return (sentinel, length)
+            }
+            c = c &<< 6 | UInt32(text[length] & 0x3F)
+            length += 1
+        }
+        return (c, length)
+    }
+
     /// SQLITE_ICU_READ_UTF8 from ext/icu/icu.c: no validation, and the NUL terminator stops
     /// the continuation bytes.
     @inline(__always)
-    static func readUTF8(_ text: inout UnsafePointer<UInt8>) -> UInt32 {
+    private static func readUTF8(_ text: inout UnsafePointer<UInt8>) -> UInt32 {
         let lead = text.pointee
         text += 1
         guard lead >= 0xC0 else {

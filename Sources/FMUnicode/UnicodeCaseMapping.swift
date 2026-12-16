@@ -11,9 +11,14 @@
 //  input forward; looking ahead scans the remaining input, and only happens
 //  for the handful of code points that carry conditional rules.
 //
-//  Not covered: ICU's Greek uppercasing for the "el" locale (accent removal),
-//  which is algorithmic in ICU rather than part of SpecialCasing.txt. "el"
-//  maps like the root locale here.
+//  ICU also tailors two languages in its code (ucase.cpp, ICU 76.1) rather
+//  than through SpecialCasing.txt, so the generated tables cannot carry them.
+//  A new ICU or Unicode version needs that code re-checked by hand:
+//  - Eastern Armenian ("hy", "hye", but not Western "hyw"): U+0587 ARMENIAN
+//    SMALL LIGATURE ECH YIWN uppercases to U+0535 U+054E (ԵՎ) instead of
+//    U+0535 U+0552 (ԵՒ); ICU-13416. Implemented in mapInGeneral().
+//  - Greek ("el"): uppercasing removes accents, algorithmically. Not
+//    implemented: "el" maps like the root locale.
 //
 //  For speed:
 //  - The mapper is generic over the text encoding and the direction, so each
@@ -62,6 +67,8 @@ extension CaseLanguage {
             self = .az
         case 0x6C74, 0x6C_6974: // "lt", "lit"
             self = .lt
+        case 0x6879, 0x68_7965: // "hy", "hye"; not Western Armenian "hyw"
+            self = .hy
         default:
             break
         }
@@ -192,6 +199,13 @@ enum UnicodeCaseMapping {
         }
 
         if record.flags & CaseFlags.special != 0 {
+            // ICU's Eastern Armenian rule, which is in its code, not in SpecialCasing.txt
+            // (ucase_toFullUpper() in ucase.cpp; see the header).
+            if c == 0x0587 && language == .hy && Direction.self == Uppercase.self {
+                Encoding.encode(0x0535, to: &output) // Ե
+                Encoding.encode(0x054E, to: &output) // Վ
+                return
+            }
             var index = tables.firstRule(for: c)
             while index < tables.rules.count && tables.rules[index].codepoint == c {
                 let rule = tables.rules[index]

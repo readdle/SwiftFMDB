@@ -194,6 +194,55 @@ class SQLiteTests: SCDBTempDBTests {
         }
     }
 
+    func testUnicodeFunctionsMatchICUEdgeCases() {
+        // Where SQLite and ICU do something specific, found by comparing with a build of
+        // SQLite's ICU extension.
+        let utf16DB = makeUTF16Database()
+        defer {
+            XCTAssertTrue(utf16DB.close())
+        }
+        for database in [db!, utf16DB] {
+            // ICU tailors U+0587 for Eastern Armenian in its code (ucase.cpp), not in
+            // SpecialCasing.txt.
+            XCTAssertEqual(stringValue(in: database, for: "SELECT UPPER('և', 'hy')"), "ԵՎ")
+            XCTAssertEqual(stringValue(in: database, for: "SELECT UPPER('և', 'hye_AM')"), "ԵՎ")
+            XCTAssertEqual(stringValue(in: database, for: "SELECT UPPER('և', 'hyw')"), "ԵՒ")
+            XCTAssertEqual(stringValue(in: database, for: "SELECT UPPER('և')"), "ԵՒ")
+            XCTAssertEqual(stringValue(in: database, for: "SELECT LOWER('և', 'hy')"), "և")
+            // SQLite drops a byte order mark at the start of ICU's UTF-16 result.
+            XCTAssertEqual(stringValue(in: database, for: "SELECT UPPER(char(65279) || 'a')"), "A")
+            XCTAssertEqual(stringValue(in: database, for: "SELECT LOWER(char(65279))"), "")
+            XCTAssertEqual(stringValue(in: database, for: "SELECT UPPER('a' || char(65279))"), "A\u{FEFF}")
+        }
+
+        // UTF-8 past U+10FFFF wraps the way SQLite's conversion to UTF-16 does: F4 90 90 A8
+        // reads as 0x110428, which ICU sees as U+10428 and uppercases to U+10400.
+        XCTAssertEqual(stringValue(for: "SELECT hex(UPPER(CAST(x'F49090A8' AS TEXT)))"), "F0909080")
+
+        // ESCAPE is read as strict UTF-8, as ICU's U8_NEXT reads it: more than one well-formed
+        // start, or nothing, is an error, and an ill-formed character matches nothing.
+        for escape in ["x'C3A980'", "x'EDA080'", "x'C080'", "''"] {
+            XCTAssertEqual(errorMessage(for: "SELECT 'a' LIKE 'a' ESCAPE CAST(\(escape) AS TEXT)"),
+                           "ESCAPE expression must be a single character", escape)
+        }
+        XCTAssertEqual(db.bool(forQuery: "SELECT like(CAST(x'80' AS TEXT), '', CAST(x'80' AS TEXT))", cached: false), false)
+    }
+
+    /// The error a statement stops with, or nil if it does not fail.
+    private func errorMessage(for sql: String) -> String? {
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db.db, sql, -1, &statement, nil) == SQLITE_OK else {
+            return nil
+        }
+        defer {
+            sqlite3_finalize(statement)
+        }
+        guard sqlite3_step(statement) == SQLITE_ERROR else {
+            return nil
+        }
+        return String(cString: sqlite3_errmsg(db.db))
+    }
+
     func testUnicodeLikeFunction() {
         XCTAssertEqual(db.bool(forQuery: "SELECT 'ÇOĞUNLUKLA' LIKE 'çoğun%'", cached: false), true)
         XCTAssertEqual(db.bool(forQuery: "SELECT 'ÇOĞUNLUKLA' LIKE 'çoğun_____'", cached: false), true)

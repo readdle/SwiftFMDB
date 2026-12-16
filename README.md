@@ -15,8 +15,14 @@ SwiftFMDB uses Swift Package traits for Unicode behavior. The default
 It works from Swift tables generated out of the Unicode Character Database
 (see below) and follows SQLite's ICU extension, including the SpecialCasing
 context rules ICU applies (Final_Sigma, and the Turkish, Azeri and Lithuanian
-tailorings). ICU's Greek uppercasing for the `el` locale is not implemented;
-`el` maps like the root locale.
+tailorings), so it can stand in for ICU. Differences from ICU:
+
+- A missing or NULL locale gives the root mapping; ICU uses the process's
+  default locale.
+- ICU's Greek uppercasing for the `el` locale (accent removal) is not
+  implemented; `el` maps like the root locale.
+- The tables follow the pinned Unicode version, which may be newer or older
+  than the ICU a build would otherwise use.
 
 To use SQLite ICU instead, declare the dependency with only `EnableSQLiteICU`.
 
@@ -96,3 +102,9 @@ python scripts/generate_unicode_tables.py --check                  # CI: fail if
 The generated file carries no timestamp, so `--check` compares it byte for
 byte. The generator stops with an error if a new Unicode version adds a
 SpecialCasing language or condition the Swift code does not evaluate yet.
+
+ICU also tailors some languages in its code (`ucase.cpp`) rather than in the
+Unicode Character Database, so no table can pick them up: Eastern Armenian
+(`hy`), implemented by hand in `UnicodeCaseMapping.swift`, and Greek (`el`),
+not implemented. When moving to a new Unicode or ICU version, re-check
+`ucase.cpp` for such rules as well as regenerating the tables.

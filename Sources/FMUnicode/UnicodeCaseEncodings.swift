@@ -30,9 +30,10 @@ protocol CaseEncoding {
 enum UTF8CaseEncoding: CaseEncoding {
     static var unitSize: Int { 1 }
 
-    /// UTF-8 read the way SQLite converts text (READ_UTF8 in utf.c): a lead byte takes every
-    /// continuation byte after it, and a malformed result is U+FFFD. The result matches what
-    /// SQLite's ICU extension sees after its UTF-16 conversion.
+    /// UTF-8 read the way SQLite converts it to UTF-16 for its ICU extension (READ_UTF8, then
+    /// WRITE_UTF16LE in utf.c): a lead byte takes every continuation byte after it; an overlong
+    /// form, a surrogate and U+FFFE/U+FFFF become U+FFFD; and a value past U+10FFFF keeps only
+    /// the 20 bits a surrogate pair holds, wrapping into the supplementary planes.
     @inline(__always)
     static func decode(_ position: inout UnsafeRawPointer, end: UnsafeRawPointer) -> UInt32 {
         let lead = position.load(as: UInt8.self)
@@ -50,8 +51,11 @@ enum UTF8CaseEncoding: CaseEncoding {
             c = c &<< 6 &+ UInt32(byte & 0x3F)
             position += 1
         }
-        if c < 0x80 || c & 0xFFFF_F800 == 0xD800 || c & 0xFFFF_FFFE == 0xFFFE || c > 0x10FFFF {
+        if c < 0x80 || c & 0xFFFF_F800 == 0xD800 || c & 0xFFFF_FFFE == 0xFFFE {
             return 0xFFFD
+        }
+        if c > 0x10FFFF {
+            return 0x10000 &+ ((c &- 0x10000) & 0xF_FFFF)
         }
         return c
     }

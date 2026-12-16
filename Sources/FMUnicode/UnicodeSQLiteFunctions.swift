@@ -19,6 +19,8 @@ private protocol SQLiteTextEncoding: CaseEncoding {
     static var sqliteEncoding: Int32 { get }
     static func text(_ value: OpaquePointer?) -> UnsafeRawPointer?
     static func byteCount(_ value: OpaquePointer?) -> Int32
+    /// Adjusts a mapped result before it goes to SQLite.
+    static func finish(_ output: inout CaseOutput)
 }
 
 extension UTF8CaseEncoding: SQLiteTextEncoding {
@@ -26,6 +28,18 @@ extension UTF8CaseEncoding: SQLiteTextEncoding {
     static var sqliteEncoding: Int32 { SQLITE_UTF8 }
     static func text(_ value: OpaquePointer?) -> UnsafeRawPointer? { UnsafeRawPointer(sqlite3_value_text(value)) }
     static func byteCount(_ value: OpaquePointer?) -> Int32 { sqlite3_value_bytes(value) }
+
+    /// SQLite's ICU extension hands its result to SQLite as UTF-16, and SQLite drops a byte
+    /// order mark at the start of a UTF-16 result (sqlite3VdbeMemHandleBom). A UTF-8 result
+    /// drops it too, so it matches ICU and the UTF-16 path. Only U+FEFF itself maps to U+FEFF,
+    /// so looking at the output is enough.
+    static func finish(_ output: inout CaseOutput) {
+        let base = output.base
+        if output.count >= 3 && base.load(as: UInt8.self) == 0xEF && base.load(fromByteOffset: 1, as: UInt8.self) == 0xBB
+            && base.load(fromByteOffset: 2, as: UInt8.self) == 0xBF {
+            output.removeFirst(3)
+        }
+    }
 }
 
 /// A UTF-16 call reads its arguments as UTF-16, so SQLite does not convert them on every row.
@@ -34,6 +48,9 @@ extension UTF16CaseEncoding: SQLiteTextEncoding {
     static var sqliteEncoding: Int32 { SQLITE_UTF16 }
     static func text(_ value: OpaquePointer?) -> UnsafeRawPointer? { sqlite3_value_text16(value) }
     static func byteCount(_ value: OpaquePointer?) -> Int32 { sqlite3_value_bytes16(value) }
+
+    /// SQLite drops a leading byte order mark from a UTF-16 result itself, as it does for ICU's.
+    static func finish(_ output: inout CaseOutput) {}
 }
 
 // MARK: - upper / lower
@@ -70,6 +87,7 @@ private func caseFunction<Encoding: SQLiteTextEncoding, Direction: CaseDirection
             sqlite3_result_error_nomem(context) // dropping `output` frees what it allocated
             return
         }
+        Encoding.finish(&output)
         let result = output.take()
         let text = result.bytes.baseAddress!.assumingMemoryBound(to: CChar.self)
         let encoding = UInt8(Encoding.sqliteEncoding)
@@ -99,12 +117,13 @@ private func likeFunction(_ context: OpaquePointer?, _ argc: Int32, _ argv: Unsa
 
     var escape: UInt32 = 0
     if argc == 3 {
-        guard var cursor = sqlite3_value_text(argv[2]) else {
+        guard let text = sqlite3_value_text(argv[2]) else {
             return
         }
-        let start = cursor
-        escape = UnicodeLikeMatching.readUTF8(&cursor)
-        guard cursor - start == Int(sqlite3_value_bytes(argv[2])) else {
+        let byteCount = Int(sqlite3_value_bytes(argv[2]))
+        let read = UnicodeLikeMatching.escapeCharacter(text, byteCount: byteCount)
+        escape = read.character
+        guard read.length == byteCount else {
             sqlite3_result_error(context, "ESCAPE expression must be a single character", -1)
             return
         }

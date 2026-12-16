@@ -57,6 +57,13 @@ struct CaseOutput: ~Copyable {
         return true
     }
 
+    /// Removes the first `byteCount` bytes written, moving the rest down.
+    mutating func removeFirst(_ byteCount: Int) {
+        precondition(byteCount <= count)
+        base.copyMemory(from: base + byteCount, byteCount: count - byteCount)
+        count -= byteCount
+    }
+
     /// Ends the output and hands over the result. If `owned`, the caller now owns the memory and
     /// must free it the way `release` would; otherwise it is the caller's storage.
     consuming func take() -> (bytes: UnsafeRawBufferPointer, owned: Bool) {

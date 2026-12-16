@@ -76,6 +76,11 @@ FLAG_SPECIAL = 0x20
 # SpecialCasing languages and conditions UnicodeCaseMapping.swift evaluates. Anything
 # else in a future SpecialCasing.txt aborts generation on purpose.
 LANGUAGES = {"lt": 1, "tr": 2, "az": 3}
+
+# Languages ICU tailors in code (ucase.cpp) rather than through SpecialCasing.txt,
+# implemented by hand in UnicodeCaseMapping.swift. Re-check ucase.cpp when moving
+# to a new ICU or Unicode version: these rules are not in the UCD.
+ICU_CODE_LANGUAGES = {"hy": 4}
 CONDITIONS = {
     "Final_Sigma": 1,
     "After_Soft_Dotted": 2,
@@ -320,6 +325,9 @@ def build_swift_tables(ucd: UCD, version: str, data: CaseData) -> str:
         "    case root = 0",
     ]
     for name, value in LANGUAGES.items():
+        out.append(f"    case {name} = {value}")
+    for name, value in ICU_CODE_LANGUAGES.items():
+        out.append("    /// Tailored in ICU's code, not in SpecialCasing.txt: see UnicodeCaseMapping.swift.")
         out.append(f"    case {name} = {value}")
     out += [
         "}",
