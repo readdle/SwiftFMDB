@@ -89,14 +89,5 @@ class SQLiteTests: SCDBTempDBTests {
         }
         XCTAssertEqual(rsCount, 2, "It should select 2 rows. Actual count: \(rsCount)")
     }
-
-    public static var allTests = [
-        ("testEnabledUSleep", testEnabledUSleep),
-        ("testEnabledFTS5", testEnabledFTS5),
-        ("testEnabledRTree", testEnabledRTree),
-        ("testEnabledColumnMetadata", testEnabledColumnMetadata),
-        ("testEnabledAPIArmor", testEnabledAPIArmor),
-        ("testEnabledICU", testEnabledICU)
-    ]
     
 }

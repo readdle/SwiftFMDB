@@ -334,20 +334,4 @@ class SCDatabasePoolTests: SCDBTempDBTests, FMDatabasePoolDelegate {
             XCTAssertTrue(db.executeUpdate(cached: false, "insert into likefoo values ('1')"))
         })
     }
-
-    public static var allTests = [
-        ("testSelect", testSelect),
-        ("testTransaction", testTransaction),
-        ("testMaximumDatabaseLimit", testMaximumDatabaseLimit),
-        ("testCheckedInCheckoutOutCount", testCheckedInCheckoutOutCount),
-        ("testDatabaseCreation", testDatabaseCreation),
-        ("testPoolIsInitiallyEmpty", testPoolIsInitiallyEmpty),
-        ("testTransactionRollback", testTransactionRollback),
-        ("testSavepoint", testSavepoint),
-        ("testNestedSavepointRollback", testNestedSavepointRollback),
-        ("testLikeStringQuery", testLikeStringQuery),
-        ("testStressTest", testStressTest),
-        ("testReadWriteStressTest", testReadWriteStressTest)
-    ]
-
 }

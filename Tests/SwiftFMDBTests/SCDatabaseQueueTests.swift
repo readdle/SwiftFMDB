@@ -167,11 +167,4 @@ class SCDatabaseQueueTests: SCDBTempDBTests {
             XCTAssertEqual(rowCount, 2)
         })
     }
-
-    public static var allTests = [
-        ("testQueueSelect", testQueueSelect),
-        ("testReadOnlyQueue", testReadOnlyQueue),
-        ("testStressTest", testStressTest),
-        ("testTransaction", testTransaction)
-    ]
 }

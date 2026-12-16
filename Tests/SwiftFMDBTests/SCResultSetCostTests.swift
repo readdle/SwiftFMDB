@@ -107,12 +107,4 @@ public class SCResultSetCostTests: SCDBTempDBTests {
         XCTAssertNil(rs.statement)
         XCTAssertFalse(db.hasOpenResultSets())
     }
-
-    public static var allTests = [
-        ("testResultSetAccumulatesEveryStep", testResultSetAccumulatesEveryStep),
-        ("testTotalTimeCoversWorkBetweenSteps", testTotalTimeCoversWorkBetweenSteps),
-        ("testUnsteppedResultSetHasNoCost", testUnsteppedResultSetHasNoCost),
-        ("testTotalTimeStopsAtClose", testTotalTimeStopsAtClose)
-    ]
-
 }
