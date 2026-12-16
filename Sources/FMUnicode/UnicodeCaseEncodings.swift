@@ -6,7 +6,7 @@
 //  apply to.
 //
 
-#if EnableUnicodeNativeSwiftReplacement
+#if EnableUnicodeSwiftReplacement
 
 protocol CaseEncoding {
     /// Bytes per code unit.

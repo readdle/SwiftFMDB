@@ -1,13 +1,12 @@
 //
 //  UnicodeLikeMatching.swift
 //
-//  An ICU-style LIKE with simple case folding, with the same results as the C
-//  replacement's fm_like_compare(): SQLite ICU's icuLikeCompare(), with its
-//  recursion on "%" replaced by a single backtracking point. Nothing here
-//  depends on SQLite.
+//  An ICU-style LIKE with simple case folding: SQLite ICU's icuLikeCompare(),
+//  with its recursion on "%" replaced by a single backtracking point. Nothing
+//  here depends on SQLite.
 //
 
-#if EnableUnicodeNativeSwiftReplacement
+#if EnableUnicodeSwiftReplacement
 
 enum UnicodeLikeMatching {
     private static let matchOne: UInt32 = 0x5F // "_"

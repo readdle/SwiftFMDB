@@ -4,7 +4,7 @@
 //  The buffer a case mapping writes its result into.
 //
 
-#if EnableUnicodeNativeSwiftReplacement
+#if EnableUnicodeSwiftReplacement
 
 /// The growing result. It starts in storage the caller owns; growing moves it to memory from
 /// `reallocate`, which follows realloc() semantics. Noncopyable, so that memory has exactly one

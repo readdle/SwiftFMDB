@@ -17,12 +17,6 @@ class SQLiteBenchmark: SCDBTempDBTests {
 #if EnableUnicodeSwiftReplacement
     private static let implementationLabel = "SwiftFMDB Swift replacement"
     private static let isUnicodeAware = true
-#elseif EnableUnicodeCReplacement
-    private static let implementationLabel = "SwiftFMDB C replacement"
-    private static let isUnicodeAware = true
-#elseif EnableUnicodeNativeSwiftReplacement
-    private static let implementationLabel = "SwiftFMDB native Swift replacement"
-    private static let isUnicodeAware = true
 #elseif EnableSQLiteICU
     private static let implementationLabel = "SQLite ICU"
     private static let isUnicodeAware = true

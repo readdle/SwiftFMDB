@@ -4,20 +4,13 @@ generate_unicode_tables.py
 
 Builds SwiftFMDB's Unicode tables from the Unicode Character Database (UCD):
 
-    Sources/FMUnicodeC/fm_unicode_data.h      case mapping, folding and context
-                                              properties for the C implementation
-                                              (EnableUnicodeCReplacement)
-    Sources/FMUnicodeNative/UnicodeCaseData.swift
-                                              the same tables for the native Swift
-                                              implementation
-                                              (EnableUnicodeNativeSwiftReplacement)
-    Sources/FMUnicode/UnicodeFoldTable.swift  simple case folding for the Swift
-                                              LIKE matcher (EnableUnicodeSwiftReplacement)
+    Sources/FMUnicode/UnicodeCaseData.swift   case mapping, folding and context
+                                              properties for the Swift
+                                              implementation (EnableUnicodeSwiftReplacement)
 
-All come from the same pinned UCD version, so the implementations never
-drift apart. ICU builds its own case data from these same files, so generating
-from them (instead of vendoring ICU4C sources) keeps the result in line with
-ICU's root-locale behavior without depending on ICU internals.
+ICU builds its own case data from these same files, so generating from them
+(instead of vendoring ICU4C sources) keeps the result in line with ICU's
+root-locale behavior without depending on ICU internals.
 
 Files read from https://www.unicode.org/Public/<version>/ucd/:
 
@@ -30,11 +23,11 @@ Files read from https://www.unicode.org/Public/<version>/ucd/:
 
 The Unicode version is pinned (see UNICODE_VERSION) so regeneration is
 reproducible; bump it deliberately. The generator fails loudly if a new
-Unicode version introduces a SpecialCasing language or condition the C
-code does not know how to evaluate.
+Unicode version introduces a SpecialCasing language or condition
+UnicodeCaseMapping.swift does not know how to evaluate.
 
 Usage (from the repository root):
-    # Download the pinned UCD version and regenerate all files.
+    # Download the pinned UCD version and regenerate the tables.
     python scripts/generate_unicode_tables.py
 
     # Use a different Unicode version.
@@ -43,10 +36,10 @@ Usage (from the repository root):
     # Use already-downloaded UCD files (offline).
     python scripts/generate_unicode_tables.py --ucd-dir path/to/ucd
 
-    # Verify the committed files are up to date (for CI); exits 1 on drift.
+    # Verify the committed tables are up to date (for CI); exits 1 on drift.
     python scripts/generate_unicode_tables.py --check
 
-The generated files contain no timestamps, so --check compares bytes.
+The generated file contains no timestamp, so --check compares bytes.
 """
 
 from __future__ import annotations
@@ -66,15 +59,13 @@ UCD_FILES = (
     "PropList.txt",
 )
 
-DEFAULT_C_OUT = os.path.join("Sources", "FMUnicodeC", "fm_unicode_data.h")
-DEFAULT_SWIFT_OUT = os.path.join("Sources", "FMUnicode", "UnicodeFoldTable.swift")
-DEFAULT_NATIVE_OUT = os.path.join("Sources", "FMUnicodeNative", "UnicodeCaseData.swift")
+DEFAULT_OUT = os.path.join("Sources", "FMUnicode", "UnicodeCaseData.swift")
 
 MAX_CODEPOINT = 0x10FFFF
 BLOCK_SHIFT = 7
 BLOCK_SIZE = 1 << BLOCK_SHIFT
 
-# Record flags; must match the FM_FLAG_* uses in fm_unicode_case.c.
+# Record flags, written out as CaseFlags.
 FLAG_CASED = 0x01
 FLAG_CASE_IGNORABLE = 0x02
 FLAG_SOFT_DOTTED = 0x04
@@ -82,7 +73,7 @@ FLAG_CCC_0 = 0x08
 FLAG_CCC_ABOVE = 0x10
 FLAG_SPECIAL = 0x20
 
-# SpecialCasing languages and conditions the C code evaluates. Anything
+# SpecialCasing languages and conditions UnicodeCaseMapping.swift evaluates. Anything
 # else in a future SpecialCasing.txt aborts generation on purpose.
 LANGUAGES = {"lt": 1, "tr": 2, "az": 3}
 CONDITIONS = {
@@ -93,6 +84,9 @@ CONDITIONS = {
     "Not_Before_Dot": 5,
     "After_I": 6,
 }
+# Longest SpecialCasing mapping, in code points. UnicodeCaseMapping.swift
+# reserves maxExpansion = 12 bytes per input code point: 3 code points of up
+# to 4 bytes each.
 MAX_SPECIAL_LENGTH = 3
 
 
@@ -208,11 +202,14 @@ def build_case_data(ucd: UCD) -> CaseData:
             else:
                 raise SystemExit(
                     f"SpecialCasing.txt: unsupported condition {fields[4]!r} for U+{cp:04X}; "
-                    "teach fm_unicode_case.c about it before bumping the Unicode version."
+                    "teach UnicodeCaseMapping.swift about it before bumping the Unicode version."
                 )
         for mapping in (lower_map, upper_map):
             if len(mapping) > MAX_SPECIAL_LENGTH:
-                raise SystemExit(f"SpecialCasing.txt: mapping for U+{cp:04X} longer than {MAX_SPECIAL_LENGTH}")
+                raise SystemExit(
+                    f"SpecialCasing.txt: mapping for U+{cp:04X} longer than {MAX_SPECIAL_LENGTH} code points; "
+                    "raise maxExpansion in UnicodeCaseMapping.swift and MAX_SPECIAL_LENGTH here first."
+                )
         specials.append((cp, language, condition, lower_map, upper_map))
         flags[cp] |= FLAG_SPECIAL
 
@@ -251,108 +248,10 @@ def build_case_data(ucd: UCD) -> CaseData:
     return CaseData(records, stage1, blocks, specials)
 
 
-def build_c(ucd: UCD, version: str, data: CaseData) -> str:
-    records, stage1, blocks, specials = data.records, data.stage1, data.blocks, data.specials
-    record_type = "uint8_t" if len(records) <= 0xFF else "uint16_t"
-    block_type = "uint8_t" if len(blocks) <= 0xFF else "uint16_t"
-
-    out = []
-    out.append("/*")
-    out.append(" * fm_unicode_data.h")
-    out.append(" *")
-    out.append(" * GENERATED FILE - DO NOT EDIT BY HAND.")
-    out.append(" * Generated by scripts/generate_unicode_tables.py")
-    out.append(f" * Unicode version: {version}")
-    for name in UCD_FILES:
-        header = ucd.header(name)
-        if header:
-            out.append(f" * {name}: {header}")
-    out.append(" */")
-    out.append("")
-    out.append("#ifndef FM_UNICODE_DATA_H")
-    out.append("#define FM_UNICODE_DATA_H")
-    out.append("")
-    out.append("#include <stdint.h>")
-    out.append("")
-    out.append(f'#define FM_UNICODE_VERSION "{version}"')
-    out.append(f"#define FM_BLOCK_SHIFT {BLOCK_SHIFT}")
-    out.append(f"#define FM_BLOCK_MASK {BLOCK_SIZE - 1}")
-    out.append("")
-    out.append(f"#define FM_FLAG_CASED 0x{FLAG_CASED:02X}")
-    out.append(f"#define FM_FLAG_CASE_IGNORABLE 0x{FLAG_CASE_IGNORABLE:02X}")
-    out.append(f"#define FM_FLAG_SOFT_DOTTED 0x{FLAG_SOFT_DOTTED:02X}")
-    out.append(f"#define FM_FLAG_CCC_0 0x{FLAG_CCC_0:02X}")
-    out.append(f"#define FM_FLAG_CCC_ABOVE 0x{FLAG_CCC_ABOVE:02X}")
-    out.append(f"#define FM_FLAG_SPECIAL 0x{FLAG_SPECIAL:02X}")
-    out.append("")
-    for name, value in LANGUAGES.items():
-        out.append(f"#define FM_LANG_{name.upper()} {value}")
-    out.append("")
-    for name, value in CONDITIONS.items():
-        out.append(f"#define FM_COND_{name.upper()} {value}")
-    out.append("")
-    out.append("typedef struct {")
-    out.append("    int32_t upper;  /* simple uppercase delta */")
-    out.append("    int32_t lower;  /* simple lowercase delta */")
-    out.append("    int32_t fold;   /* simple case-folding delta (CaseFolding C+S) */")
-    out.append("    uint32_t flags; /* FM_FLAG_* */")
-    out.append("} fm_case_record;")
-    out.append("")
-    out.append("typedef struct {")
-    out.append("    uint32_t codepoint;")
-    out.append("    uint8_t language;  /* 0 = any, else FM_LANG_* */")
-    out.append("    uint8_t condition; /* 0 = none, else FM_COND_* */")
-    out.append("    uint8_t lower_length;")
-    out.append("    uint8_t upper_length;")
-    out.append(f"    uint32_t lower[{MAX_SPECIAL_LENGTH}];")
-    out.append(f"    uint32_t upper[{MAX_SPECIAL_LENGTH}];")
-    out.append("} fm_special_casing;")
-    out.append("")
-
-    out.append(f"/* {len(records)} distinct records */")
-    out.append("static const fm_case_record fm_case_records[] = {")
-    for record in records:
-        out.append(f"    {{ {record[0]}, {record[1]}, {record[2]}, 0x{record[3]:02X} }},")
-    out.append("};")
-    out.append("")
-
-    out.append(f"/* {len(stage1)} entries: code point >> FM_BLOCK_SHIFT -> block */")
-    out.append(f"static const {block_type} fm_case_stage1[] = {{")
-    for start in range(0, len(stage1), 16):
-        out.append("    " + ", ".join(str(value) for value in stage1[start:start + 16]) + ",")
-    out.append("};")
-    out.append("")
-
-    out.append(f"/* {len(blocks)} distinct blocks of {BLOCK_SIZE} record indices */")
-    out.append(f"static const {record_type} fm_case_stage2[] = {{")
-    for block in blocks:
-        for start in range(0, BLOCK_SIZE, 16):
-            out.append("    " + ", ".join(str(value) for value in block[start:start + 16]) + ",")
-    out.append("};")
-    out.append("")
-
-    def mapping_literal(mapping: list[int]) -> str:
-        padded = mapping + [0] * (MAX_SPECIAL_LENGTH - len(mapping))
-        return "{ " + ", ".join(f"0x{value:04X}" for value in padded) + " }"
-
-    out.append(f"/* {len(specials)} SpecialCasing rules, sorted by code point; specific rules first */")
-    out.append("static const fm_special_casing fm_special_casings[] = {")
-    for cp, language, condition, lower_map, upper_map in specials:
-        out.append(
-            f"    {{ 0x{cp:04X}, {language}, {condition}, {len(lower_map)}, {len(upper_map)}, "
-            f"{mapping_literal(lower_map)}, {mapping_literal(upper_map)} }},"
-        )
-    out.append("};")
-    out.append("")
-    out.append("#endif /* FM_UNICODE_DATA_H */")
-    out.append("")
-    return "\n".join(out)
-
-
-def build_swift_case(ucd: UCD, version: str, data: CaseData) -> str:
-    """UnicodeCaseData.swift: the C tables, for the native Swift implementation."""
+def build_swift_tables(ucd: UCD, version: str, data: CaseData) -> str:
+    """UnicodeCaseData.swift: the records, the two-stage table and the SpecialCasing rules."""
     if len(data.records) > 0x100 or len(data.blocks) > 0x100:
-        raise SystemExit("case tables outgrew UInt8 indices; widen stage1/stage2 in build_swift_case")
+        raise SystemExit("case tables outgrew UInt8 indices; widen stage1/stage2 in build_swift_tables")
 
     mappings = []
     rules = []
@@ -382,10 +281,8 @@ def build_swift_case(ucd: UCD, version: str, data: CaseData) -> str:
             out.append(f"//  {name}: {header}")
     out += [
         "//",
-        "//  The same tables as Sources/FMUnicodeC/fm_unicode_data.h.",
-        "//",
         "",
-        "#if EnableUnicodeNativeSwiftReplacement",
+        "#if EnableUnicodeSwiftReplacement",
         "",
         "/// Simple case mapping deltas and properties of one code point.",
         "struct CaseRecord {",
@@ -500,97 +397,33 @@ def build_swift_case(ucd: UCD, version: str, data: CaseData) -> str:
     return "\n".join(out)
 
 
-def build_swift_fold(ucd: UCD) -> str:
-    """UnicodeFoldTable.swift: sorted (source, folded) pairs for CaseFolding C + S.
-
-    ASCII is left out: the Swift matcher folds A-Z inline before searching."""
-    pairs = []
-    for fields in ucd.lines("CaseFolding.txt"):
-        if fields[1] not in ("C", "S"):
-            continue
-        source = int(fields[0], 16)
-        folded = int(fields[2], 16)
-        if source != folded and source >= 0x80:
-            pairs.append((source, folded))
-    pairs.sort()
-
-    label = ucd.header("CaseFolding.txt") or "CaseFolding.txt"
-    for raw in ucd.texts["CaseFolding.txt"].splitlines():
-        if raw.startswith("# Date:"):
-            label += f" (Date: {raw[len('# Date:'):].strip()})"
-            break
-
-    out = [
-        "//",
-        "//  UnicodeFoldTable.swift",
-        "//",
-        "//  GENERATED FILE \u2014 DO NOT EDIT BY HAND.",
-        "//  Generated by scripts/generate_unicode_tables.py",
-        f"//  Source: {label}",
-        "//",
-        "",
-        "#if EnableUnicodeSwiftReplacement",
-        "",
-        "struct UnicodeFoldPair {",
-        "    let source: UInt32",
-        "    let folded: UInt32",
-        "",
-        "    init(_ source: UInt32, _ folded: UInt32) {",
-        "        self.source = source",
-        "        self.folded = folded",
-        "    }",
-        "}",
-        "",
-        "let unicodeFoldTable: [UnicodeFoldPair] = [",
-    ]
-    for start in range(0, len(pairs), 4):
-        chunk = pairs[start:start + 4]
-        out.append("    " + ", ".join(f".init(0x{source:06X}, 0x{folded:06X})" for source, folded in chunk) + ",")
-    out += ["]", "", "#endif", ""]
-    return "\n".join(out)
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--c-output", default=DEFAULT_C_OUT, help=f"C header to write (default: {DEFAULT_C_OUT})")
-    parser.add_argument("--swift-output", default=DEFAULT_SWIFT_OUT, help=f"Swift fold table to write (default: {DEFAULT_SWIFT_OUT})")
-    parser.add_argument("--native-output", default=DEFAULT_NATIVE_OUT, help=f"native Swift case tables to write (default: {DEFAULT_NATIVE_OUT})")
+    parser.add_argument("--output", default=DEFAULT_OUT, help=f"Swift case tables to write (default: {DEFAULT_OUT})")
     parser.add_argument("--unicode-version", default=UNICODE_VERSION, help=f"UCD version to download (default: {UNICODE_VERSION})")
     parser.add_argument("--ucd-dir", help="read UCD files from this directory instead of downloading")
-    parser.add_argument("--check", action="store_true", help="fail if a committed file differs from a fresh generation")
+    parser.add_argument("--check", action="store_true", help="fail if the committed tables differ from a fresh generation")
     args = parser.parse_args()
 
     ucd = load_ucd(args.unicode_version, args.ucd_dir)
-    case_data = build_case_data(ucd)
-    outputs = {
-        args.c_output: build_c(ucd, args.unicode_version, case_data),
-        args.swift_output: build_swift_fold(ucd),
-        args.native_output: build_swift_case(ucd, args.unicode_version, case_data),
-    }
+    content = build_swift_tables(ucd, args.unicode_version, build_case_data(ucd))
 
     if args.check:
-        stale = []
-        for path, content in outputs.items():
-            try:
-                with open(path, encoding="utf-8", newline="") as handle:
-                    current = handle.read()
-            except FileNotFoundError:
-                current = None
-            if current != content:
-                stale.append(path)
-        for path in stale:
-            print(f"{path} is out of date; rerun scripts/generate_unicode_tables.py", file=sys.stderr)
-        if stale:
+        try:
+            with open(args.output, encoding="utf-8", newline="") as handle:
+                current = handle.read()
+        except FileNotFoundError:
+            current = None
+        if current != content:
+            print(f"{args.output} is out of date; rerun scripts/generate_unicode_tables.py", file=sys.stderr)
             return 1
         print(f"Unicode tables are up to date (Unicode {args.unicode_version})", file=sys.stderr)
         return 0
 
-    for path, content in outputs.items():
-        with open(path, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(content)
-        print(f"Wrote {path} (Unicode {args.unicode_version})", file=sys.stderr)
+    with open(args.output, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(content)
+    print(f"Wrote {args.output} (Unicode {args.unicode_version})", file=sys.stderr)
     return 0
-
 
 if __name__ == "__main__":
     sys.exit(main())

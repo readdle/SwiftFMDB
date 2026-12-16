@@ -9,10 +9,8 @@
 //  DerivedCoreProperties.txt: DerivedCoreProperties-17.0.0.txt
 //  PropList.txt: PropList-17.0.0.txt
 //
-//  The same tables as Sources/FMUnicodeC/fm_unicode_data.h.
-//
 
-#if EnableUnicodeNativeSwiftReplacement
+#if EnableUnicodeSwiftReplacement
 
 /// Simple case mapping deltas and properties of one code point.
 struct CaseRecord {

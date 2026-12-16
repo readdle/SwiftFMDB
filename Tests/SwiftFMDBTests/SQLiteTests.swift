@@ -140,7 +140,7 @@ class SQLiteTests: SCDBTempDBTests {
     }
 
     func testUnicodeCaseFunctionsInExpressionIndex() {
-        #if EnableUnicodeSwiftReplacement || EnableUnicodeCReplacement || EnableUnicodeNativeSwiftReplacement
+        #if EnableUnicodeSwiftReplacement
         XCTAssertTrue(db.executeUpdate(cached: false, "CREATE TABLE indexed_contacts (first_name TEXT);"))
         XCTAssertTrue(db.executeUpdate(cached: false, "INSERT INTO indexed_contacts (first_name) VALUES ('çoğunlukla'), ('ÇOĞUNLUKLA'), ('different');"))
         XCTAssertTrue(db.executeUpdate(cached: false, "CREATE INDEX idx_indexed_contacts_upper_name ON indexed_contacts(UPPER(first_name));"))
@@ -159,9 +159,7 @@ class SQLiteTests: SCDBTempDBTests {
     }
 
     func testUnicodeCaseContextRules() {
-        // SpecialCasing context conditions as ICU applies them. The Swift
-        // replacement maps code point by code point, so it is left out.
-        #if !EnableUnicodeSwiftReplacement
+        // SpecialCasing context conditions as ICU applies them.
         XCTAssertEqual(stringValue(for: "SELECT LOWER('ΟΔΟΣ')"), "οδος")
         XCTAssertEqual(stringValue(for: "SELECT LOWER('ΟΔΟΣ ΟΔΟΣ.')"), "οδος οδος.")
         XCTAssertEqual(stringValue(for: "SELECT LOWER('ΑΣΑ')"), "ασα")
@@ -178,14 +176,12 @@ class SQLiteTests: SCDBTempDBTests {
         }
         XCTAssertEqual(stringValue(in: utf16DB, for: "SELECT LOWER('ΟΔΟΣ ΟΔΟΣ')"), "οδος οδος")
         XCTAssertEqual(stringValue(in: utf16DB, for: "SELECT UPPER(char(66600) || 'ß')"), "\u{10400}SS")
-        #endif
     }
 
     func testUnicodeCaseFunctionsOnLongText() {
-        // Results past the 256-byte stack buffer of the C and native Swift
-        // replacements: one that outgrows it while mapping, as ΐ uppercases to
-        // three code points, and one too long for it from the start.
-        #if !EnableUnicodeSwiftReplacement
+        // Results past the Swift replacement's 256-byte stack buffer: one that
+        // outgrows it while mapping, as ΐ uppercases to three code points, and
+        // one too long for it from the start.
         let utf16DB = makeUTF16Database()
         defer {
             XCTAssertTrue(utf16DB.close())
@@ -196,7 +192,6 @@ class SQLiteTests: SCDBTempDBTests {
             XCTAssertEqual(stringValue(in: database, for: "SELECT LOWER(replace(hex(zeroblob(500)), '0', 'Ab'))"),
                            String(repeating: "ab", count: 1000))
         }
-        #endif
     }
 
     func testUnicodeLikeFunction() {
@@ -213,7 +208,7 @@ class SQLiteTests: SCDBTempDBTests {
 
     func testUnicodeLikeBacktracking() {
         // Expected values come from SQLite ICU's recursive icuLikeCompare, which
-        // the replacements used to mirror line by line, including its quirks.
+        // the Swift replacement used to mirror line by line, including its quirks.
         let cases: [(value: String, pattern: String, escape: String?, matches: Bool)] = [
             ("abxbyd", "%b_d", nil, true),
             ("aXbXc", "a%b%c", nil, true),
@@ -247,8 +242,8 @@ class SQLiteTests: SCDBTempDBTests {
 
     func testUnicodeLikeLongPatterns() {
         // SQLite ICU's LIKE recurses per '%' and overflows the stack here; the
-        // replacements backtrack iteratively instead.
-        #if EnableUnicodeSwiftReplacement || EnableUnicodeCReplacement || EnableUnicodeNativeSwiftReplacement
+        // Swift replacement backtracks iteratively instead.
+        #if EnableUnicodeSwiftReplacement
         let groups = 25_000 // 50,000 bytes: the default LIKE pattern length limit
         let deepPattern = String(repeating: "%a", count: groups)
         XCTAssertEqual(db.bool(forQuery: "SELECT ? LIKE ?", cached: false, String(repeating: "a", count: groups), deepPattern), true)

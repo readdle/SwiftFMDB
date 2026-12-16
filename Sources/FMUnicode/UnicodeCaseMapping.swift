@@ -1,13 +1,21 @@
 //
 //  UnicodeCaseMapping.swift
 //
-//  Full Unicode case mapping in plain Swift, with the same results as the C
-//  replacement (Sources/FMUnicodeC/fm_unicode_case.c): ICU's
+//  Full Unicode case mapping in plain Swift, with no Foundation: ICU's
 //  ucase_toFullUpper()/ucase_toFullLower() for the root locale plus the
 //  Lithuanian, Turkish and Azeri tailorings, from the tables in
 //  UnicodeCaseData.swift. Nothing here depends on SQLite.
 //
-//  Where it goes its own way for speed:
+//  Context conditions (Unicode 17, section 3.13, table 3-17) are evaluated
+//  the way ICU does it: looking back is tracked as state while walking the
+//  input forward; looking ahead scans the remaining input, and only happens
+//  for the handful of code points that carry conditional rules.
+//
+//  Not covered: ICU's Greek uppercasing for the "el" locale (accent removal),
+//  which is algorithmic in ICU rather than part of SpecialCasing.txt. "el"
+//  maps like the root locale here.
+//
+//  For speed:
 //  - The mapper is generic over the text encoding and the direction, so each
 //    of the four combinations is compiled on its own with no per-character
 //    branching on either.
@@ -18,7 +26,7 @@
 //  - Tables are read through raw pointers, without bounds checks.
 //
 
-#if EnableUnicodeNativeSwiftReplacement
+#if EnableUnicodeSwiftReplacement
 
 // MARK: - Language
 

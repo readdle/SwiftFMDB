@@ -7,7 +7,7 @@
 //  folding.
 //
 
-#if EnableUnicodeNativeSwiftReplacement
+#if EnableUnicodeSwiftReplacement
 
 import SQLiteEE
 
@@ -120,7 +120,7 @@ private func likeFunction(_ context: OpaquePointer?, _ argc: Int32, _ argv: Unsa
 /// Registers upper(X), upper(X, locale), lower(X), lower(X, locale) for UTF-8 and UTF-16
 /// databases, plus like(P, S) and like(P, S, E), on `database`. Returns SQLITE_OK or the first
 /// sqlite3_create_function error.
-public func registerNativeUnicodeFunctions(in database: OpaquePointer?) -> Int32 {
+public func registerUnicodeCallbacks(in database: OpaquePointer?) -> Int32 {
     // One C function per encoding and direction, each a specialized copy of the mapper.
     let upperUTF8: SQLiteFunction = { caseFunction($0, $1, $2, UTF8CaseEncoding.self, Uppercase.self) }
     let lowerUTF8: SQLiteFunction = { caseFunction($0, $1, $2, UTF8CaseEncoding.self, Lowercase.self) }

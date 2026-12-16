@@ -5,7 +5,7 @@
 //  for LIKE.
 //
 
-#if EnableUnicodeNativeSwiftReplacement
+#if EnableUnicodeSwiftReplacement
 
 /// The generated tables, copied once into memory that is never freed, so lookups are plain
 /// pointer reads: no bounds checks, no reference counting, and one lazy-global check per call
