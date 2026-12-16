@@ -42,6 +42,37 @@ ASCII-only case functions:
 `EnableUnicodeSwiftReplacement` and `EnableSQLiteICU` are mutually exclusive
 production configurations.
 
+## Benchmarks
+
+Unicode benchmark bodies are disabled in the default test suite. Run them
+explicitly with the benchmark flag in Release configuration; comparing
+against the SQLite ICU baseline from a Debug build is not fair because
+compiler optimizations materially affect the timings:
+
+```
+swift test -c release -Xswiftc -DSWIFTFMDB_ENABLE_SQLITE_BENCHMARKS -Xswiftc -enable-testing --filter SQLiteBenchmark
+```
+
+Add `--disable-default-traits --traits EnableSQLiteICU` to benchmark ICU, or
+`--disable-default-traits` alone for SQLite's built-in, ASCII-only functions.
+`SWIFTFMDB_BENCHMARK_PASSES` sets the number of measured passes per query
+(6 by default).
+
+`scripts/run_benchmarks.sh` runs every configuration one after another and
+keeps a log per configuration:
+
+```
+scripts/run_benchmarks.sh benchmark-results builtin swift icu
+scripts/benchmark_report.py benchmark-results "SwiftFMDB Unicode benchmarks" > report.md
+```
+
+The Benchmark workflow does the same on macOS and Linux when started by hand
+from the Actions tab. Each platform publishes its own report, on the run's
+summary page and as the `benchmark-report-macos` and `benchmark-report-linux`
+artifacts. Compare timings within one platform only: each platform runs on
+different hardware. Windows is a stub until there is a compatible runner; the
+workflow explains why iOS and Android are left out.
+
 ## Unicode table
 
 `Sources/FMUnicode/UnicodeFoldTable.swift`, the case folding the Swift LIKE

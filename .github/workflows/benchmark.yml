@@ -1,0 +1,143 @@
+name: Benchmark
+
+# Runs the Unicode benchmarks (Tests/SwiftFMDBTests/SQLiteBenchmark.swift)
+# once per configuration: SQLite's built-in functions, the Swift replacement
+# and ICU.
+# scripts/run_benchmarks.sh runs all configurations of a platform one after
+# another in one job, so they share a machine and their timings are comparable.
+# Each platform job then writes a Markdown report of its own: in its section of
+# the run's summary page and as the benchmark-report-<platform> artifact.
+# Compare timings within one report only: each platform runs on different
+# hardware.
+#
+# iOS and Android have no jobs. The iOS simulator runs on the host Mac, so its
+# timings would only repeat macOS: meaningful numbers need a device runner.
+# swift-android test always builds and deploys the Debug configuration
+# (readdle/swift-android-buildtools), and Debug timings are not comparable.
+on:
+  workflow_dispatch:
+    inputs:
+      passes:
+        description: Measured passes per query
+        type: string
+        default: '6'
+
+concurrency:
+  group: benchmark-${{ github.ref }}
+  cancel-in-progress: false
+
+# swift-sqlite-ee is private and cloned over SSH, so every job loads SSH_KEY into
+# ssh-agent, as in test.yml.
+jobs:
+  macos:
+    name: "macOS"
+    runs-on: [macOS, apple, spark]
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: zsh -l {0} # Use zsh login shell to make homebrew available
+    env:
+      SWIFTFMDB_BENCHMARK_PASSES: ${{ inputs.passes }}
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Start ssh-agent
+      env:
+        SSH_KEY: ${{ secrets.SSH_KEY }}
+      run: |
+        set -eo pipefail
+        eval "$(ssh-agent -s)" > /dev/null
+        printf '%s\n' "$SSH_KEY" | ssh-add -
+        echo "SSH_AUTH_SOCK=$SSH_AUTH_SOCK" >> "$GITHUB_ENV"
+        echo "SSH_AGENT_PID=$SSH_AGENT_PID" >> "$GITHUB_ENV"
+        mkdir -p ~/.ssh && chmod 700 ~/.ssh
+        ssh-keygen -F github.com > /dev/null || ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
+
+    - name: Run benchmarks
+      run: bash scripts/run_benchmarks.sh benchmark-results builtin swift icu
+
+    # Also after a failed configuration: the report shows what was measured.
+    - name: Build report
+      if: ${{ !cancelled() }}
+      run: |
+        set -eo pipefail
+        python3 scripts/benchmark_report.py benchmark-results \
+          "SwiftFMDB Unicode benchmarks: macOS (${GITHUB_REF_NAME}, ${GITHUB_SHA:0:7})" \
+          | tee benchmark-report.md
+        cat benchmark-report.md >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Upload report
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: benchmark-report-macos
+        path: benchmark-report.md
+        if-no-files-found: warn
+        retention-days: 30
+
+    - name: Stop ssh-agent
+      if: ${{ always() }}
+      run: ssh-agent -k > /dev/null || true
+
+  linux:
+    name: "Linux"
+    runs-on: [self-hosted, Linux, sparkbackend-dev]
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash -l {0}
+    env:
+      SWIFTFMDB_BENCHMARK_PASSES: ${{ inputs.passes }}
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Start ssh-agent
+      env:
+        SSH_KEY: ${{ secrets.SSH_KEY }}
+      run: |
+        set -eo pipefail
+        eval "$(ssh-agent -s)" > /dev/null
+        printf '%s\n' "$SSH_KEY" | ssh-add -
+        echo "SSH_AUTH_SOCK=$SSH_AUTH_SOCK" >> "$GITHUB_ENV"
+        echo "SSH_AGENT_PID=$SSH_AGENT_PID" >> "$GITHUB_ENV"
+        mkdir -p ~/.ssh && chmod 700 ~/.ssh
+        ssh-keygen -F github.com > /dev/null || ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
+
+    - name: Run benchmarks
+      run: bash scripts/run_benchmarks.sh benchmark-results builtin swift icu
+
+    # Also after a failed configuration: the report shows what was measured.
+    - name: Build report
+      if: ${{ !cancelled() }}
+      run: |
+        set -eo pipefail
+        python3 scripts/benchmark_report.py benchmark-results \
+          "SwiftFMDB Unicode benchmarks: Linux (${GITHUB_REF_NAME}, ${GITHUB_SHA:0:7})" \
+          | tee benchmark-report.md
+        cat benchmark-report.md >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Upload report
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: benchmark-report-linux
+        path: benchmark-report.md
+        if-no-files-found: warn
+        retention-days: 30
+
+    - name: Stop ssh-agent
+      if: ${{ always() }}
+      run: ssh-agent -k > /dev/null || true
+
+  # Stub: shows in the run as skipped. To enable it, remove its `if: false`,
+  # set runs-on, and give it the steps of the jobs above.
+  # No compatible Windows runner yet. The ICU configuration does not build on
+  # Windows: leave icu out of the configuration list there.
+  windows:
+    name: "Windows"
+    if: false
+    runs-on: [self-hosted, Windows]
+    steps:
+    - run: echo "No compatible Windows runner yet."
